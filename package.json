@@ -1,0 +1,13 @@
+{
+  "name": "phone-detox",
+  "version": "1.0.0",
+  "description": "手机戒除计划 · 经验值修仙系统（静态网页 + 零依赖 Node 服务）",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "MIT"
+}
