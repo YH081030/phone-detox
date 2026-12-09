@@ -308,16 +308,11 @@
 
   <!-- ================= 挂机学习 ================= -->
   <section id="screen-idle" class="screen hidden">
-    <div class="idle-hint">保持本页前台运行 · 切换应用将暂停计时</div>
+    <div class="idle-hint">计时持续进行 · 锁屏/离开页面也继续计时 · 满30分钟结束结算</div>
     <div class="idle-timer" id="idle-timer">00:00:00</div>
     <div class="idle-xp" id="idle-xp">当前经验：<span class="idle-rate">0 / 秒</span></div>
     <div class="idle-actions">
       <button class="big-btn gold" id="idle-btn" onclick="finishIdle()">结束学习</button>
-    </div>
-    <div class="pause-overlay hidden" id="idle-pause">
-      <div class="po-t">⏸ 已暂停</div>
-      <div class="po-c" id="pause-count">剩余 10:00 自动结束</div>
-      <button class="big-btn" style="max-width:240px" onclick="resumeIdle()">继续学习</button>
     </div>
   </section>
 
@@ -656,10 +651,9 @@ function renderMain(){
 /* ---------------- 挂机学习 ---------------- */
 function startIdle(){
   if(exerciseSession){ toast('请先完成当前运动'); return; }
-  idleSession = { acc:0, activeFrom:Date.now(), paused:false, pauseStart:null };
+  idleSession = { startTime: Date.now() };
   persistIdle();
   showScreen('screen-idle');
-  $('idle-pause').classList.add('hidden');
   startIdleTicker();
   renderIdle();
 }
@@ -669,41 +663,17 @@ function persistIdle(){
 }
 function idleElapsed(){
   if(!idleSession) return 0;
-  let e = idleSession.acc;
-  if(idleSession.activeFrom != null) e += (Date.now() - idleSession.activeFrom)/1000;
-  return e;
+  return (Date.now() - idleSession.startTime)/1000;
 }
 function startIdleTicker(){ stopIdleTicker(); idleTickerId = setInterval(renderIdle, 1000); }
 function stopIdleTicker(){ if(idleTickerId){ clearInterval(idleTickerId); idleTickerId = null; } }
 function renderIdle(){
   if(!idleSession){ return; }
-  // 活跃时每秒累加并持久化，保证刷新不丢进度
-  if(!idleSession.paused && idleSession.activeFrom != null){
-    idleSession.acc += (Date.now() - idleSession.activeFrom)/1000;
-    idleSession.activeFrom = Date.now();
-    persistIdle();
-  }
-  const elapsed = idleSession.acc;
+  const elapsed = idleElapsed();
   $('idle-timer').textContent = fmtTime(elapsed);
   const r = curRealm();
   const rate = idleRate(r) * bonusOf(r);
   $('idle-xp').innerHTML = '当前经验：<span class="idle-rate">'+fmt(rate)+' / 秒</span>（累计 '+fmt(rate*elapsed)+'）';
-  if(idleSession.paused){
-    $('idle-btn').classList.add('hidden');
-    $('idle-pause').classList.remove('hidden');
-    const left = Math.max(0, 600 - (Date.now()-idleSession.pauseStart)/1000);
-    $('pause-count').textContent = '剩余 ' + fmtTime(left) + ' 自动结束';
-    if(left <= 0){ finishIdleTimeout(); }
-  }else{
-    $('idle-btn').classList.remove('hidden');
-    $('idle-pause').classList.add('hidden');
-  }
-}
-function finishIdleTimeout(){
-  toast('超过10分钟未回来，学习已结束');
-  idleSession = null; persistIdle();
-  stopIdleTicker();
-  showScreen('screen-main'); renderMain();
 }
 function finishIdle(){
   if(!idleSession) return;
@@ -715,14 +685,6 @@ function finishIdle(){
   const data = { elapsed, idleValid: elapsed >= 1800 };
   idleSession = null; persistIdle();
   openGongfa(true, data);
-}
-function resumeIdle(){
-  if(!idleSession) return;
-  idleSession.paused = false;
-  idleSession.pauseStart = null;
-  idleSession.activeFrom = Date.now();
-  persistIdle();
-  renderIdle();
 }
 
 /* ---------------- 功法（刷题 + 功法库） ---------------- */
@@ -1109,36 +1071,18 @@ function resetAll(){
   toast('已重置');
 }
 
-/* ---------------- 可见性（切换应用暂停） ---------------- */
+/* ---------------- 可见性（回来时刷新计时显示） ---------------- */
 document.addEventListener('visibilitychange', ()=>{
   if(!idleSession) return;
-  if(document.hidden){
-    if(idleSession.activeFrom != null){
-      idleSession.acc += (Date.now() - idleSession.activeFrom)/1000;
-      idleSession.activeFrom = null;
-      idleSession.paused = true;
-      idleSession.pauseStart = Date.now();
-      persistIdle();
-      renderIdle();
-    }
-  }else{
-    if(idleSession.paused){
-      const gap = (Date.now() - idleSession.pauseStart)/1000;
-      if(gap >= 600){ finishIdleTimeout(); }
-      else renderIdle();
-    }
-  }
+  if(!document.hidden) renderIdle();
 });
 
 /* ---------------- 恢复会话 ---------------- */
 function restoreSessions(){
   try{
     const idl = JSON.parse(localStorage.getItem(idleKey()));
-    if(idl && typeof idl.acc === 'number'){
+    if(idl && typeof idl.startTime === 'number'){
       idleSession = idl;
-      if(!idleSession.paused && idleSession.activeFrom != null){
-        idleSession.activeFrom = Date.now();
-      }
       showScreen('screen-idle');
       startIdleTicker();
       renderIdle();
